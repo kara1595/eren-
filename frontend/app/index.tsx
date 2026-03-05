@@ -21,7 +21,10 @@ import Constants from 'expo-constants';
 
 const { width, height } = Dimensions.get('window');
 
-const BACKEND_URL = Constants.expoConfig?.extra?.EXPO_PUBLIC_BACKEND_URL || 'http://localhost:8001';
+// Get backend URL from environment
+const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL || 'http://localhost:8001';
+
+console.log('BACKEND_URL:', BACKEND_URL);
 
 type Screen = 'welcome' | 'home' | 'palmReading' | 'coffeeReading' | 'result' | 'history';
 
@@ -69,19 +72,25 @@ export default function App() {
 
     setIsLoading(true);
     try {
+      console.log('Registering user with URL:', `${BACKEND_URL}/api/register`);
       const response = await axios.post(`${BACKEND_URL}/api/register`, {
         name: userName.trim(),
       });
+
+      console.log('Registration response:', response.data);
 
       if (response.data.success) {
         await AsyncStorage.setItem('userId', response.data.user_id);
         await AsyncStorage.setItem('userName', response.data.name);
         setUserId(response.data.user_id);
         setCurrentScreen('home');
+      } else {
+        Alert.alert('Hata', 'Kayıt başarısız oldu');
       }
-    } catch (error) {
+    } catch (error: any) {
       console.error('Registration error:', error);
-      Alert.alert('Hata', 'Kayıt sırasında bir hata oluştu');
+      console.error('Error details:', error.response?.data || error.message);
+      Alert.alert('Hata', `Kayıt sırasında bir hata oluştu: ${error.response?.data?.detail || error.message}`);
     } finally {
       setIsLoading(false);
     }
