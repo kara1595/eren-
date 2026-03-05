@@ -7,6 +7,7 @@ import os
 from datetime import datetime
 from emergentintegrations.llm.chat import LlmChat, UserMessage, ImageContent
 import uuid
+from typing import Optional
 
 load_dotenv()
 
@@ -30,6 +31,7 @@ client = AsyncIOMotorClient(MONGO_URL)
 db = client[DB_NAME]
 users_collection = db["users"]
 readings_collection = db["readings"]
+support_messages_collection = db["support_messages"]
 
 # Pydantic models
 class UserRegister(BaseModel):
@@ -38,20 +40,21 @@ class UserRegister(BaseModel):
 class ReadingRequest(BaseModel):
     user_id: str
     image_base64: str
-    reading_type: str  # "palm" or "coffee"
-
-class User(BaseModel):
-    id: str
-    name: str
-    created_at: str
-
-class Reading(BaseModel):
-    id: str
-    user_id: str
     reading_type: str
-    image_base64: str
-    interpretation: str
-    timestamp: str
+
+class ProfileUpdate(BaseModel):
+    user_id: str
+    email: Optional[str] = None
+    profile_image_base64: Optional[str] = None
+
+class SupportMessage(BaseModel):
+    user_id: str
+    user_name: str
+    user_email: str
+    message: str
+
+class AdWatch(BaseModel):
+    user_id: str
 
 @app.get("/api/health")
 async def health():
@@ -64,17 +67,123 @@ async def register_user(user_data: UserRegister):
         user = {
             "id": user_id,
             "name": user_data.name,
+            "email": None,
+            "points": 0,
+            "fortune_count": 0,
+            "profile_image_base64": None,
             "created_at": datetime.now().isoformat()
         }
         await users_collection.insert_one(user)
-        return {"success": True, "user_id": user_id, "name": user_data.name}
+        return {
+            "success": True,
+            "user_id": user_id,
+            "name": user_data.name,
+            "points": 0,
+            "fortune_count": 0
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+@app.get("/api/user/{user_id}")
+async def get_user(user_id: str):
+    try:
+        user = await users_collection.find_one({"id": user_id})
+        if not user:
+            raise HTTPException(status_code=404, detail="User not found")
+        user.pop("_id", None)
+        return {"success": True, "user": user}
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+@app.post("/api/update-profile")
+async def update_profile(profile_data: ProfileUpdate):
+    try:
+        update_fields = {}
+        if profile_data.email is not None:
+            update_fields["email"] = profile_data.email
+        if profile_data.profile_image_base64 is not None:
+            update_fields["profile_image_base64"] = profile_data.profile_image_base64
+        
+        if not update_fields:
+            raise HTTPException(status_code=400, detail="No fields to update")
+        
+        result = await users_collection.update_one(
+            {"id": profile_data.user_id},
+            {"$set": update_fields}
+        )
+        
+        if result.matched_count == 0:
+            raise HTTPException(status_code=404, detail="User not found")
+        
+        return {"success": True, "message": "Profile updated"}
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+@app.post("/api/watch-ad")
+async def watch_ad(ad_data: AdWatch):
+    try:
+        result = await users_collection.update_one(
+            {"id": ad_data.user_id},
+            {"$inc": {"points": 15}}
+        )
+        
+        if result.matched_count == 0:
+            raise HTTPException(status_code=404, detail="User not found")
+        
+        user = await users_collection.find_one({"id": ad_data.user_id})
+        return {"success": True, "points": user["points"], "earned": 15}
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+@app.post("/api/support")
+async def send_support_message(support_data: SupportMessage):
+    try:
+        message_id = str(uuid.uuid4())
+        message = {
+            "id": message_id,
+            "user_id": support_data.user_id,
+            "user_name": support_data.user_name,
+            "user_email": support_data.user_email,
+            "message": support_data.message,
+            "timestamp": datetime.now().isoformat(),
+            "status": "pending"
+        }
+        await support_messages_collection.insert_one(message)
+        return {"success": True, "message": "Mesajınız alındı! En kısa sürede dönüş yapacağız."}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
 @app.post("/api/palm-reading")
 async def palm_reading(request: ReadingRequest):
     try:
-        # Create chat instance for palm reading
+        user = await users_collection.find_one({"id": request.user_id})
+        if not user:
+            raise HTTPException(status_code=404, detail="User not found")
+        
+        fortune_count = user.get("fortune_count", 0)
+        points = user.get("points", 0)
+        
+        # İlk 3 fal ücretsiz, sonrası 30 puan
+        if fortune_count >= 3:
+            if points < 30:
+                return {
+                    "success": False,
+                    "error": "insufficient_points",
+                    "message": "Puan yetersiz! Reklam izleyerek puan kazanabilirsiniz.",
+                    "required_points": 30,
+                    "current_points": points
+                }
+            await users_collection.update_one(
+                {"id": request.user_id},
+                {"$inc": {"points": -30}}
+            )
+        
         chat = LlmChat(
             api_key=EMERGENT_LLM_KEY,
             session_id=f"palm_{request.user_id}_{datetime.now().timestamp()}",
@@ -97,17 +206,14 @@ async def palm_reading(request: ReadingRequest):
             Yorumların pozitif, umut verici ve mistik bir dilde olsun. Türkçe yaz."""
         ).with_model("openai", "gpt-5.1")
         
-        # Create message with image
         image_content = ImageContent(image_base64=request.image_base64)
         user_message = UserMessage(
             text="Bu avuç içi fotoğrafına bakarak detaylı bir el falı yorumu yap.",
             file_contents=[image_content]
         )
         
-        # Get interpretation
         interpretation = await chat.send_message(user_message)
         
-        # Save reading to database
         reading_id = str(uuid.uuid4())
         reading = {
             "id": reading_id,
@@ -119,18 +225,50 @@ async def palm_reading(request: ReadingRequest):
         }
         await readings_collection.insert_one(reading)
         
+        new_fortune_count = fortune_count + 1
+        points_earned = 10
+        await users_collection.update_one(
+            {"id": request.user_id},
+            {"$set": {"fortune_count": new_fortune_count}, "$inc": {"points": points_earned}}
+        )
+        
         return {
             "success": True,
             "reading_id": reading_id,
-            "interpretation": interpretation
+            "interpretation": interpretation,
+            "points_earned": points_earned,
+            "fortune_count": new_fortune_count
         }
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
 @app.post("/api/coffee-reading")
 async def coffee_reading(request: ReadingRequest):
     try:
-        # Create chat instance for coffee reading
+        user = await users_collection.find_one({"id": request.user_id})
+        if not user:
+            raise HTTPException(status_code=404, detail="User not found")
+        
+        fortune_count = user.get("fortune_count", 0)
+        points = user.get("points", 0)
+        
+        # İlk 3 fal ücretsiz, sonrası 30 puan
+        if fortune_count >= 3:
+            if points < 30:
+                return {
+                    "success": False,
+                    "error": "insufficient_points",
+                    "message": "Puan yetersiz! Reklam izleyerek puan kazanabilirsiniz.",
+                    "required_points": 30,
+                    "current_points": points
+                }
+            await users_collection.update_one(
+                {"id": request.user_id},
+                {"$inc": {"points": -30}}
+            )
+        
         chat = LlmChat(
             api_key=EMERGENT_LLM_KEY,
             session_id=f"coffee_{request.user_id}_{datetime.now().timestamp()}",
@@ -138,10 +276,10 @@ async def coffee_reading(request: ReadingRequest):
             
             Yorumlarını şu formatta yap:
             
-            ☕ **FİNCANIN SAĞINDA**
+            ☕ **FINCANDA SAĞINDA**
             [Sağ taraf yorumu - gelecek]
             
-            ☕ **FİNCANIN SOLUNDA**
+            ☕ **FINCANDA SOLUNDA**
             [Sol taraf yorumu - geçmiş]
             
             🌙 **FINCANDA GÖRÜNEN ŞEKİLLER**
@@ -153,17 +291,14 @@ async def coffee_reading(request: ReadingRequest):
             Yorumların pozitif, umut verici ve mistik bir dilde olsun. Türkçe yaz."""
         ).with_model("openai", "gpt-5.1")
         
-        # Create message with image
         image_content = ImageContent(image_base64=request.image_base64)
         user_message = UserMessage(
             text="Bu kahve fincanı fotoğrafına bakarak detaylı bir kahve falı yorumu yap.",
             file_contents=[image_content]
         )
         
-        # Get interpretation
         interpretation = await chat.send_message(user_message)
         
-        # Save reading to database
         reading_id = str(uuid.uuid4())
         reading = {
             "id": reading_id,
@@ -175,11 +310,22 @@ async def coffee_reading(request: ReadingRequest):
         }
         await readings_collection.insert_one(reading)
         
+        new_fortune_count = fortune_count + 1
+        points_earned = 5
+        await users_collection.update_one(
+            {"id": request.user_id},
+            {"$set": {"fortune_count": new_fortune_count}, "$inc": {"points": points_earned}}
+        )
+        
         return {
             "success": True,
             "reading_id": reading_id,
-            "interpretation": interpretation
+            "interpretation": interpretation,
+            "points_earned": points_earned,
+            "fortune_count": new_fortune_count
         }
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -190,7 +336,6 @@ async def get_history(user_id: str):
             {"user_id": user_id}
         ).sort("timestamp", -1).to_list(length=100)
         
-        # Convert ObjectId to string and format response
         for reading in readings:
             reading["_id"] = str(reading["_id"])
         
