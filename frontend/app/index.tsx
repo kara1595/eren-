@@ -30,7 +30,7 @@ const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL || 'http://localhost:800
 
 console.log('BACKEND_URL:', BACKEND_URL);
 
-type Screen = 'welcome' | 'home' | 'profile' | 'palmReading' | 'coffeeReading' | 'result' | 'history' | 'support' | 'adWatch';
+type Screen = 'welcome' | 'home' | 'profile' | 'zodiacSelection' | 'palmReading' | 'coffeeReading' | 'result' | 'history' | 'support' | 'adWatch';
 
 interface Reading {
   id: string;
@@ -47,6 +47,13 @@ interface UserData {
   points: number;
   fortune_count: number;
   profile_image_base64: string | null;
+}
+
+interface Zodiac {
+  id: string;
+  name: string;
+  icon: string;
+  dates: string;
 }
 
 export default function App() {
@@ -73,6 +80,22 @@ export default function App() {
   const [isLoadingAudio, setIsLoadingAudio] = useState(false);
   const [audioPosition, setAudioPosition] = useState(0);
   const [audioDuration, setAudioDuration] = useState(0);
+  const [selectedZodiac, setSelectedZodiac] = useState<Zodiac | null>(null);
+
+  const zodiacSigns: Zodiac[] = [
+    { id: 'aries', name: 'Koç', icon: '♈', dates: '21 Mart - 20 Nisan' },
+    { id: 'taurus', name: 'Boğa', icon: '♉', dates: '21 Nisan - 21 Mayıs' },
+    { id: 'gemini', name: 'İkizler', icon: '♊', dates: '22 Mayıs - 21 Haziran' },
+    { id: 'cancer', name: 'Yengeç', icon: '♋', dates: '22 Haziran - 22 Temmuz' },
+    { id: 'leo', name: 'Aslan', icon: '♌', dates: '23 Temmuz - 22 Ağustos' },
+    { id: 'virgo', name: 'Başak', icon: '♍', dates: '23 Ağustos - 22 Eylül' },
+    { id: 'libra', name: 'Terazi', icon: '♎', dates: '23 Eylül - 22 Ekim' },
+    { id: 'scorpio', name: 'Akrep', icon: '♏', dates: '23 Ekim - 22 Kasım' },
+    { id: 'sagittarius', name: 'Yay', icon: '♐', dates: '23 Kasım - 21 Aralık' },
+    { id: 'capricorn', name: 'Oğlak', icon: '♑', dates: '22 Aralık - 20 Ocak' },
+    { id: 'aquarius', name: 'Kova', icon: '♒', dates: '21 Ocak - 19 Şubat' },
+    { id: 'pisces', name: 'Balık', icon: '♓', dates: '20 Şubat - 20 Mart' },
+  ];
 
   useEffect(() => {
     checkUser();
