@@ -17,7 +17,6 @@ import * as ImagePicker from 'expo-image-picker';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import axios from 'axios';
-import Constants from 'expo-constants';
 
 const { width, height } = Dimensions.get('window');
 
@@ -26,7 +25,7 @@ const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL || 'http://localhost:800
 
 console.log('BACKEND_URL:', BACKEND_URL);
 
-type Screen = 'welcome' | 'home' | 'palmReading' | 'coffeeReading' | 'result' | 'history';
+type Screen = 'welcome' | 'home' | 'profile' | 'palmReading' | 'coffeeReading' | 'result' | 'history' | 'support' | 'adWatch';
 
 interface Reading {
   id: string;
@@ -36,15 +35,31 @@ interface Reading {
   image_base64: string;
 }
 
+interface UserData {
+  id: string;
+  name: string;
+  email: string | null;
+  points: number;
+  fortune_count: number;
+  profile_image_base64: string | null;
+}
+
 export default function App() {
   const [currentScreen, setCurrentScreen] = useState<Screen>('welcome');
   const [userName, setUserName] = useState('');
   const [userId, setUserId] = useState('');
+  const [userEmail, setUserEmail] = useState('');
+  const [userPoints, setUserPoints] = useState(0);
+  const [fortuneCount, setFortuneCount] = useState(0);
+  const [profileImage, setProfileImage] = useState<string | null>(null);
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [interpretation, setInterpretation] = useState('');
   const [readingType, setReadingType] = useState<'palm' | 'coffee'>('palm');
   const [history, setHistory] = useState<Reading[]>([]);
+  const [supportMessage, setSupportMessage] = useState('');
+  const [adWatching, setAdWatching] = useState(false);
+  const [adCountdown, setAdCountdown] = useState(5);
 
   useEffect(() => {
     checkUser();
@@ -57,10 +72,26 @@ export default function App() {
       if (storedUserId && storedUserName) {
         setUserId(storedUserId);
         setUserName(storedUserName);
+        await fetchUserData(storedUserId);
         setCurrentScreen('home');
       }
     } catch (error) {
       console.error('Error checking user:', error);
+    }
+  };
+
+  const fetchUserData = async (uid: string) => {
+    try {
+      const response = await axios.get(`${BACKEND_URL}/api/user/${uid}`);
+      if (response.data.success) {
+        const user: UserData = response.data.user;
+        setUserPoints(user.points);
+        setFortuneCount(user.fortune_count);
+        setUserEmail(user.email || '');
+        setProfileImage(user.profile_image_base64);
+      }
+    } catch (error) {
+      console.error('Error fetching user data:', error);
     }
   };
 
@@ -83,6 +114,8 @@ export default function App() {
         await AsyncStorage.setItem('userId', response.data.user_id);
         await AsyncStorage.setItem('userName', response.data.name);
         setUserId(response.data.user_id);
+        setUserPoints(response.data.points);
+        setFortuneCount(response.data.fortune_count);
         setCurrentScreen('home');
       } else {
         Alert.alert('Hata', 'Kayıt başarısız oldu');
@@ -115,7 +148,6 @@ export default function App() {
 
     try {
       const result = await ImagePicker.launchCameraAsync({
-        mediaTypes: ImagePicker.MediaTypeOptions.Images,
         allowsEditing: true,
         aspect: [4, 3],
         quality: 0.7,
@@ -137,7 +169,6 @@ export default function App() {
 
     try {
       const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ImagePicker.MediaTypeOptions.Images,
         allowsEditing: true,
         aspect: [4, 3],
         quality: 0.7,
@@ -150,6 +181,49 @@ export default function App() {
     } catch (error) {
       console.error('Gallery error:', error);
       Alert.alert('Hata', 'Galeri açılırken bir hata oluştu');
+    }
+  };
+
+  const pickProfileImage = async () => {
+    const hasPermission = await requestPermissions();
+    if (!hasPermission) return;
+
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({
+        allowsEditing: true,
+        aspect: [1, 1],
+        quality: 0.5,
+        base64: true,
+      });
+
+      if (!result.canceled && result.assets[0].base64) {
+        setProfileImage(result.assets[0].base64);
+        await updateProfile(result.assets[0].base64, null);
+      }
+    } catch (error) {
+      console.error('Profile image error:', error);
+      Alert.alert('Hata', 'Fotoğraf seçilirken bir hata oluştu');
+    }
+  };
+
+  const updateProfile = async (image: string | null, email: string | null) => {
+    setIsLoading(true);
+    try {
+      const payload: any = { user_id: userId };
+      if (image !== null) payload.profile_image_base64 = image;
+      if (email !== null) payload.email = email;
+
+      const response = await axios.post(`${BACKEND_URL}/api/update-profile`, payload);
+      
+      if (response.data.success) {
+        Alert.alert('Başarılı', 'Profil güncellendi!');
+        if (email !== null) setUserEmail(email);
+      }
+    } catch (error: any) {
+      console.error('Profile update error:', error);
+      Alert.alert('Hata', 'Profil güncellenirken bir hata oluştu');
+    } finally {
+      setIsLoading(false);
     }
   };
 
@@ -168,11 +242,30 @@ export default function App() {
         reading_type: readingType,
       });
 
+      if (response.data.success === false && response.data.error === 'insufficient_points') {
+        Alert.alert(
+          'Puan Yetersiz! 🎯',
+          `${response.data.message}\n\nGerekli: ${response.data.required_points} puan\nMevcut: ${response.data.current_points} puan\n\nReklam izleyerek puan kazanabilirsiniz!`,
+          [
+            { text: 'İptal', style: 'cancel' },
+            { text: 'Reklam İzle', onPress: () => setCurrentScreen('adWatch') }
+          ]
+        );
+        return;
+      }
+
       if (response.data.success) {
         setInterpretation(response.data.interpretation);
+        setUserPoints(prev => prev + response.data.points_earned);
+        setFortuneCount(response.data.fortune_count);
         setCurrentScreen('result');
+        
+        Alert.alert(
+          '🎉 Tebrikler!',
+          `+${response.data.points_earned} puan kazandınız!\n\nToplam Falınız: ${response.data.fortune_count}`
+        );
       }
-    } catch (error) {
+    } catch (error: any) {
       console.error('Reading error:', error);
       Alert.alert('Hata', 'Fal yorumu alınırken bir hata oluştu');
     } finally {
@@ -196,10 +289,82 @@ export default function App() {
     }
   };
 
+  const handleWatchAd = async () => {
+    setAdWatching(true);
+    setAdCountdown(5);
+    
+    const timer = setInterval(() => {
+      setAdCountdown(prev => {
+        if (prev <= 1) {
+          clearInterval(timer);
+          completeAdWatch();
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+  };
+
+  const completeAdWatch = async () => {
+    try {
+      const response = await axios.post(`${BACKEND_URL}/api/watch-ad`, {
+        user_id: userId,
+      });
+
+      if (response.data.success) {
+        setUserPoints(response.data.points);
+        setAdWatching(false);
+        Alert.alert('🎉 Tebrikler!', `+${response.data.earned} puan kazandınız!\n\nToplam Puanınız: ${response.data.points}`);
+        setCurrentScreen('home');
+      }
+    } catch (error) {
+      console.error('Ad watch error:', error);
+      Alert.alert('Hata', 'Puan eklenirken bir hata oluştu');
+      setAdWatching(false);
+    }
+  };
+
+  const handleSendSupport = async () => {
+    if (!supportMessage.trim()) {
+      Alert.alert('Hata', 'Lütfen bir mesaj yazın');
+      return;
+    }
+
+    if (!userEmail.trim()) {
+      Alert.alert('Hata', 'Lütfen önce profilinizde e-posta adresinizi ekleyin');
+      return;
+    }
+
+    setIsLoading(true);
+    try {
+      const response = await axios.post(`${BACKEND_URL}/api/support`, {
+        user_id: userId,
+        user_name: userName,
+        user_email: userEmail,
+        message: supportMessage.trim(),
+      });
+
+      if (response.data.success) {
+        Alert.alert('✅ Başarılı', response.data.message);
+        setSupportMessage('');
+        setCurrentScreen('home');
+      }
+    } catch (error) {
+      console.error('Support error:', error);
+      Alert.alert('Hata', 'Mesaj gönderilirken bir hata oluştu');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
   const resetReading = () => {
     setSelectedImage(null);
     setInterpretation('');
     setCurrentScreen('home');
+  };
+
+  const getFreeFortunesLeft = () => {
+    return Math.max(0, 3 - fortuneCount);
   };
 
   // Welcome Screen
@@ -241,17 +406,43 @@ export default function App() {
 
   // Home Screen
   if (currentScreen === 'home') {
+    const freeLeft = getFreeFortunesLeft();
     return (
       <LinearGradient colors={['#1a1a2e', '#16213e', '#0f3460']} style={styles.container}>
         <ScrollView contentContainerStyle={styles.scrollContent}>
           <View style={styles.header}>
-            <Text style={styles.greeting}>Merhaba, {userName}</Text>
+            <TouchableOpacity onPress={() => setCurrentScreen('profile')}>
+              {profileImage ? (
+                <Image
+                  source={{ uri: `data:image/jpeg;base64,${profileImage}` }}
+                  style={styles.profileIconImage}
+                />
+              ) : (
+                <Ionicons name="person-circle" size={40} color="#ffd700" />
+              )}
+            </TouchableOpacity>
+            <View style={styles.headerCenter}>
+              <Text style={styles.greeting}>Merhaba, {userName}</Text>
+              <View style={styles.pointsContainer}>
+                <Ionicons name="star" size={16} color="#ffd700" />
+                <Text style={styles.pointsText}>{userPoints} Puan</Text>
+              </View>
+            </View>
             <TouchableOpacity onPress={loadHistory}>
               <Ionicons name="time-outline" size={28} color="#ffd700" />
             </TouchableOpacity>
           </View>
           
           <View style={styles.goldLine} />
+
+          {freeLeft > 0 && (
+            <View style={styles.freeFortunesBanner}>
+              <Ionicons name="gift" size={24} color="#ffd700" />
+              <Text style={styles.freeFortunesText}>
+                {freeLeft} Ücretsiz Falınız Kaldı! 🎁
+              </Text>
+            </View>
+          )}
           
           <Text style={styles.homeTitle}>Hangi falınıza bakalım?</Text>
           
@@ -269,6 +460,10 @@ export default function App() {
               <Ionicons name="hand-left" size={60} color="#ffd700" />
               <Text style={styles.cardTitle}>El Falı</Text>
               <Text style={styles.cardDescription}>Avuç içinizdeki çizgiler geleceğinizi anlatıyor</Text>
+              <View style={styles.cardFooter}>
+                <Text style={styles.cardPoints}>+10 Puan</Text>
+                {fortuneCount >= 3 && <Text style={styles.cardCost}>30 Puan</Text>}
+              </View>
               <View style={styles.goldLine} />
             </LinearGradient>
           </TouchableOpacity>
@@ -287,8 +482,221 @@ export default function App() {
               <Ionicons name="cafe" size={60} color="#ffd700" />
               <Text style={styles.cardTitle}>Kahve Falı</Text>
               <Text style={styles.cardDescription}>Fincanınızdaki şekiller sırlarınızı açığa çıkarıyor</Text>
+              <View style={styles.cardFooter}>
+                <Text style={styles.cardPoints}>+5 Puan</Text>
+                {fortuneCount >= 3 && <Text style={styles.cardCost}>30 Puan</Text>}
+              </View>
               <View style={styles.goldLine} />
             </LinearGradient>
+          </TouchableOpacity>
+
+          <View style={styles.actionButtons}>
+            <TouchableOpacity
+              style={styles.actionButton}
+              onPress={() => setCurrentScreen('adWatch')}
+            >
+              <Ionicons name="play-circle" size={24} color="#ffd700" />
+              <Text style={styles.actionButtonText}>Reklam İzle{'\n'}+15 Puan</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.actionButton}
+              onPress={() => setCurrentScreen('support')}
+            >
+              <Ionicons name="chatbubbles" size={24} color="#ffd700" />
+              <Text style={styles.actionButtonText}>Destek</Text>
+            </TouchableOpacity>
+          </View>
+        </ScrollView>
+      </LinearGradient>
+    );
+  }
+
+  // Profile Screen
+  if (currentScreen === 'profile') {
+    return (
+      <LinearGradient colors={['#1a1a2e', '#16213e', '#0f3460']} style={styles.container}>
+        <ScrollView contentContainerStyle={styles.scrollContent}>
+          <View style={styles.header}>
+            <TouchableOpacity onPress={() => setCurrentScreen('home')}>
+              <Ionicons name="arrow-back" size={28} color="#ffd700" />
+            </TouchableOpacity>
+            <Text style={styles.headerTitle}>Profil</Text>
+            <View style={{ width: 28 }} />
+          </View>
+          
+          <View style={styles.goldLine} />
+
+          <View style={styles.profileImageContainer}>
+            <TouchableOpacity onPress={pickProfileImage}>
+              {profileImage ? (
+                <Image
+                  source={{ uri: `data:image/jpeg;base64,${profileImage}` }}
+                  style={styles.profileImage}
+                />
+              ) : (
+                <View style={styles.profileImagePlaceholder}>
+                  <Ionicons name="person" size={60} color="#8b8b9a" />
+                </View>
+              )}
+              <View style={styles.editIconContainer}>
+                <Ionicons name="camera" size={20} color="#ffd700" />
+              </View>
+            </TouchableOpacity>
+          </View>
+
+          <Text style={styles.profileName}>{userName}</Text>
+
+          <View style={styles.statsContainer}>
+            <View style={styles.statBox}>
+              <Ionicons name="star" size={32} color="#ffd700" />
+              <Text style={styles.statValue}>{userPoints}</Text>
+              <Text style={styles.statLabel}>Puan</Text>
+            </View>
+
+            <View style={styles.statBox}>
+              <Ionicons name="analytics" size={32} color="#ffd700" />
+              <Text style={styles.statValue}>{fortuneCount}</Text>
+              <Text style={styles.statLabel}>Bakılan Fal</Text>
+            </View>
+
+            <View style={styles.statBox}>
+              <Ionicons name="gift" size={32} color="#ffd700" />
+              <Text style={styles.statValue}>{getFreeFortunesLeft()}</Text>
+              <Text style={styles.statLabel}>Ücretsiz Fal</Text>
+            </View>
+          </View>
+
+          <View style={styles.goldLine} />
+
+          <Text style={styles.sectionTitle}>E-posta Adresi</Text>
+          <TextInput
+            style={styles.input}
+            placeholder="E-posta adresinizi girin"
+            placeholderTextColor="#8b8b9a"
+            value={userEmail}
+            onChangeText={setUserEmail}
+            keyboardType="email-address"
+            autoCapitalize="none"
+          />
+
+          <TouchableOpacity
+            style={styles.primaryButton}
+            onPress={() => updateProfile(null, userEmail)}
+            disabled={isLoading}
+          >
+            {isLoading ? (
+              <ActivityIndicator color="#1a1a2e" />
+            ) : (
+              <Text style={styles.primaryButtonText}>E-postayı Kaydet</Text>
+            )}
+          </TouchableOpacity>
+        </ScrollView>
+      </LinearGradient>
+    );
+  }
+
+  // Ad Watch Screen
+  if (currentScreen === 'adWatch') {
+    return (
+      <LinearGradient colors={['#1a1a2e', '#16213e', '#0f3460']} style={styles.container}>
+        <View style={styles.adContainer}>
+          <TouchableOpacity
+            style={styles.closeButton}
+            onPress={() => setCurrentScreen('home')}
+            disabled={adWatching}
+          >
+            <Ionicons name="close" size={28} color="#ffd700" />
+          </TouchableOpacity>
+
+          <View style={styles.adContent}>
+            {!adWatching ? (
+              <>
+                <Ionicons name="play-circle" size={100} color="#ffd700" />
+                <Text style={styles.adTitle}>Reklam İzle</Text>
+                <Text style={styles.adDescription}>
+                  5 saniyelik reklam izleyerek{'\n'}15 puan kazanabilirsiniz!
+                </Text>
+                <TouchableOpacity
+                  style={styles.primaryButton}
+                  onPress={handleWatchAd}
+                >
+                  <Text style={styles.primaryButtonText}>Reklamı Başlat</Text>
+                </TouchableOpacity>
+              </>
+            ) : (
+              <>
+                <ActivityIndicator size="large" color="#ffd700" />
+                <Text style={styles.adCountdown}>{adCountdown}</Text>
+                <Text style={styles.adDescription}>Reklam yükleniyor...</Text>
+              </>
+            )}
+          </View>
+        </View>
+      </LinearGradient>
+    );
+  }
+
+  // Support Screen
+  if (currentScreen === 'support') {
+    return (
+      <LinearGradient colors={['#1a1a2e', '#16213e', '#0f3460']} style={styles.container}>
+        <ScrollView contentContainerStyle={styles.scrollContent}>
+          <View style={styles.header}>
+            <TouchableOpacity onPress={() => setCurrentScreen('home')}>
+              <Ionicons name="arrow-back" size={28} color="#ffd700" />
+            </TouchableOpacity>
+            <Text style={styles.headerTitle}>Destek</Text>
+            <View style={{ width: 28 }} />
+          </View>
+          
+          <View style={styles.goldLine} />
+
+          <View style={styles.supportInfo}>
+            <Ionicons name="chatbubbles" size={60} color="#ffd700" />
+            <Text style={styles.supportTitle}>Bize Ulaşın</Text>
+            <Text style={styles.supportDescription}>
+              Sorunlarınız veya önerileriniz için mesaj gönderin.{'\n'}
+              En kısa sürede size dönüş yapacağız!
+            </Text>
+          </View>
+
+          {!userEmail && (
+            <View style={styles.warningBox}>
+              <Ionicons name="warning" size={24} color="#ff9800" />
+              <Text style={styles.warningText}>
+                Mesaj göndermek için profilinizde e-posta ekleyin!
+              </Text>
+              <TouchableOpacity
+                style={styles.warningButton}
+                onPress={() => setCurrentScreen('profile')}
+              >
+                <Text style={styles.warningButtonText}>Profile Git</Text>
+              </TouchableOpacity>
+            </View>
+          )}
+
+          <TextInput
+            style={styles.textArea}
+            placeholder="Mesajınızı buraya yazın..."
+            placeholderTextColor="#8b8b9a"
+            value={supportMessage}
+            onChangeText={setSupportMessage}
+            multiline
+            numberOfLines={6}
+            textAlignVertical="top"
+          />
+
+          <TouchableOpacity
+            style={[styles.primaryButton, !userEmail && styles.disabledButton]}
+            onPress={handleSendSupport}
+            disabled={isLoading || !userEmail}
+          >
+            {isLoading ? (
+              <ActivityIndicator color="#1a1a2e" />
+            ) : (
+              <Text style={styles.primaryButtonText}>Mesaj Gönder</Text>
+            )}
           </TouchableOpacity>
         </ScrollView>
       </LinearGradient>
@@ -464,19 +872,37 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
     color: '#ffd700',
   },
+  headerCenter: {
+    flex: 1,
+    alignItems: 'center',
+  },
   greeting: {
-    fontSize: 20,
+    fontSize: 18,
     fontWeight: '600',
     color: '#ffffff',
+  },
+  pointsContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 5,
+  },
+  pointsText: {
+    fontSize: 16,
+    fontWeight: 'bold',
+    color: '#ffd700',
+    marginLeft: 5,
+  },
+  profileIconImage: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    borderWidth: 2,
+    borderColor: '#ffd700',
   },
   goldLine: {
     height: 2,
     backgroundColor: '#ffd700',
     marginVertical: 20,
-    shadowColor: '#ffd700',
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.8,
-    shadowRadius: 4,
   },
   welcomeContent: {
     flex: 1,
@@ -511,15 +937,23 @@ const styles = StyleSheet.create({
     color: '#ffffff',
     marginBottom: 30,
   },
+  textArea: {
+    width: '100%',
+    backgroundColor: 'rgba(255, 255, 255, 0.1)',
+    borderWidth: 2,
+    borderColor: '#ffd700',
+    borderRadius: 15,
+    padding: 15,
+    fontSize: 16,
+    color: '#ffffff',
+    marginBottom: 30,
+    minHeight: 150,
+  },
   primaryButton: {
     backgroundColor: '#ffd700',
     paddingVertical: 15,
     paddingHorizontal: 50,
     borderRadius: 25,
-    shadowColor: '#ffd700',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.5,
-    shadowRadius: 8,
     elevation: 5,
   },
   primaryButtonText: {
@@ -527,6 +961,26 @@ const styles = StyleSheet.create({
     fontSize: 18,
     fontWeight: 'bold',
     textAlign: 'center',
+  },
+  disabledButton: {
+    backgroundColor: '#8b8b9a',
+  },
+  freeFortunesBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(255, 215, 0, 0.2)',
+    borderWidth: 2,
+    borderColor: '#ffd700',
+    borderRadius: 15,
+    padding: 15,
+    marginBottom: 20,
+  },
+  freeFortunesText: {
+    fontSize: 16,
+    fontWeight: 'bold',
+    color: '#ffd700',
+    marginLeft: 10,
   },
   homeTitle: {
     fontSize: 24,
@@ -539,10 +993,6 @@ const styles = StyleSheet.create({
     marginBottom: 20,
     borderRadius: 20,
     overflow: 'hidden',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
     elevation: 5,
   },
   cardGradient: {
@@ -561,6 +1011,190 @@ const styles = StyleSheet.create({
     color: '#ffffff',
     textAlign: 'center',
     marginBottom: 15,
+  },
+  cardFooter: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    width: '100%',
+    marginBottom: 15,
+  },
+  cardPoints: {
+    fontSize: 16,
+    fontWeight: 'bold',
+    color: '#4caf50',
+  },
+  cardCost: {
+    fontSize: 16,
+    fontWeight: 'bold',
+    color: '#ff5252',
+  },
+  actionButtons: {
+    flexDirection: 'row',
+    justifyContent: 'space-around',
+    marginTop: 20,
+  },
+  actionButton: {
+    backgroundColor: 'rgba(255, 215, 0, 0.2)',
+    borderWidth: 2,
+    borderColor: '#ffd700',
+    borderRadius: 15,
+    padding: 20,
+    alignItems: 'center',
+    width: width * 0.4,
+  },
+  actionButtonText: {
+    color: '#ffd700',
+    fontSize: 14,
+    fontWeight: '600',
+    marginTop: 10,
+    textAlign: 'center',
+  },
+  profileImageContainer: {
+    alignItems: 'center',
+    marginVertical: 20,
+  },
+  profileImage: {
+    width: 120,
+    height: 120,
+    borderRadius: 60,
+    borderWidth: 3,
+    borderColor: '#ffd700',
+  },
+  profileImagePlaceholder: {
+    width: 120,
+    height: 120,
+    borderRadius: 60,
+    borderWidth: 3,
+    borderColor: '#ffd700',
+    backgroundColor: 'rgba(255, 255, 255, 0.1)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  editIconContainer: {
+    position: 'absolute',
+    bottom: 0,
+    right: 0,
+    backgroundColor: '#1a1a2e',
+    borderRadius: 20,
+    padding: 8,
+    borderWidth: 2,
+    borderColor: '#ffd700',
+  },
+  profileName: {
+    fontSize: 28,
+    fontWeight: 'bold',
+    color: '#ffd700',
+    textAlign: 'center',
+    marginBottom: 20,
+  },
+  statsContainer: {
+    flexDirection: 'row',
+    justifyContent: 'space-around',
+    marginVertical: 20,
+  },
+  statBox: {
+    alignItems: 'center',
+    backgroundColor: 'rgba(255, 215, 0, 0.1)',
+    borderWidth: 2,
+    borderColor: '#ffd700',
+    borderRadius: 15,
+    padding: 15,
+    width: width * 0.27,
+  },
+  statValue: {
+    fontSize: 24,
+    fontWeight: 'bold',
+    color: '#ffd700',
+    marginTop: 5,
+  },
+  statLabel: {
+    fontSize: 12,
+    color: '#b8b8d1',
+    marginTop: 5,
+  },
+  sectionTitle: {
+    fontSize: 18,
+    fontWeight: '600',
+    color: '#ffffff',
+    marginBottom: 15,
+  },
+  adContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 20,
+  },
+  closeButton: {
+    position: 'absolute',
+    top: 50,
+    right: 20,
+    zIndex: 10,
+  },
+  adContent: {
+    alignItems: 'center',
+  },
+  adTitle: {
+    fontSize: 28,
+    fontWeight: 'bold',
+    color: '#ffd700',
+    marginTop: 20,
+    marginBottom: 15,
+  },
+  adDescription: {
+    fontSize: 18,
+    color: '#b8b8d1',
+    textAlign: 'center',
+    marginBottom: 30,
+  },
+  adCountdown: {
+    fontSize: 72,
+    fontWeight: 'bold',
+    color: '#ffd700',
+    marginVertical: 20,
+  },
+  supportInfo: {
+    alignItems: 'center',
+    marginVertical: 20,
+  },
+  supportTitle: {
+    fontSize: 28,
+    fontWeight: 'bold',
+    color: '#ffd700',
+    marginTop: 20,
+    marginBottom: 10,
+  },
+  supportDescription: {
+    fontSize: 16,
+    color: '#b8b8d1',
+    textAlign: 'center',
+    marginBottom: 20,
+  },
+  warningBox: {
+    backgroundColor: 'rgba(255, 152, 0, 0.2)',
+    borderWidth: 2,
+    borderColor: '#ff9800',
+    borderRadius: 15,
+    padding: 20,
+    alignItems: 'center',
+    marginBottom: 20,
+  },
+  warningText: {
+    fontSize: 16,
+    color: '#ff9800',
+    textAlign: 'center',
+    marginVertical: 10,
+  },
+  warningButton: {
+    backgroundColor: '#ff9800',
+    paddingVertical: 10,
+    paddingHorizontal: 30,
+    borderRadius: 20,
+    marginTop: 10,
+  },
+  warningButtonText: {
+    color: '#1a1a2e',
+    fontSize: 16,
+    fontWeight: 'bold',
   },
   instructionText: {
     fontSize: 18,
