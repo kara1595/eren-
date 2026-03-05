@@ -17,6 +17,7 @@ import * as ImagePicker from 'expo-image-picker';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import axios from 'axios';
+import * as Speech from 'expo-speech';
 
 const { width, height } = Dimensions.get('window');
 
@@ -60,6 +61,7 @@ export default function App() {
   const [supportMessage, setSupportMessage] = useState('');
   const [adWatching, setAdWatching] = useState(false);
   const [adCountdown, setAdCountdown] = useState(5);
+  const [isSpeaking, setIsSpeaking] = useState(false);
 
   useEffect(() => {
     checkUser();
@@ -358,9 +360,31 @@ export default function App() {
   };
 
   const resetReading = () => {
+    Speech.stop();
+    setIsSpeaking(false);
     setSelectedImage(null);
     setInterpretation('');
     setCurrentScreen('home');
+  };
+
+  const handleSpeak = async () => {
+    if (isSpeaking) {
+      Speech.stop();
+      setIsSpeaking(false);
+    } else {
+      setIsSpeaking(true);
+      Speech.speak(interpretation, {
+        language: 'tr-TR',
+        pitch: 1.0,
+        rate: 0.85,
+        onDone: () => setIsSpeaking(false),
+        onStopped: () => setIsSpeaking(false),
+        onError: () => {
+          setIsSpeaking(false);
+          Alert.alert('Hata', 'Sesli okuma başlatılamadı');
+        },
+      });
+    }
   };
 
   const getFreeFortunesLeft = () => {
@@ -775,7 +799,13 @@ export default function App() {
               <Ionicons name="home" size={28} color="#ffd700" />
             </TouchableOpacity>
             <Text style={styles.headerTitle}>Falınız</Text>
-            <View style={{ width: 28 }} />
+            <TouchableOpacity onPress={handleSpeak}>
+              <Ionicons 
+                name={isSpeaking ? "stop-circle" : "volume-high"} 
+                size={28} 
+                color="#ffd700" 
+              />
+            </TouchableOpacity>
           </View>
           
           <View style={styles.goldLine} />
@@ -788,6 +818,20 @@ export default function App() {
               />
             </View>
           )}
+
+          <TouchableOpacity
+            style={styles.speakButton}
+            onPress={handleSpeak}
+          >
+            <Ionicons 
+              name={isSpeaking ? "stop-circle" : "volume-high"} 
+              size={32} 
+              color="#ffd700" 
+            />
+            <Text style={styles.speakButtonText}>
+              {isSpeaking ? 'Durdur' : 'Sesli Dinle'}
+            </Text>
+          </TouchableOpacity>
           
           <View style={styles.interpretationContainer}>
             <Text style={styles.interpretationText}>{interpretation}</Text>
@@ -1243,6 +1287,23 @@ const styles = StyleSheet.create({
     borderRadius: 15,
     borderWidth: 2,
     borderColor: '#ffd700',
+  },
+  speakButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(255, 215, 0, 0.2)',
+    borderWidth: 2,
+    borderColor: '#ffd700',
+    borderRadius: 20,
+    padding: 15,
+    marginBottom: 20,
+  },
+  speakButtonText: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: '#ffd700',
+    marginLeft: 10,
   },
   interpretationContainer: {
     backgroundColor: 'rgba(255, 215, 0, 0.1)',
