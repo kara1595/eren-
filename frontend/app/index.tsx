@@ -17,10 +17,11 @@ import * as ImagePicker from 'expo-image-picker';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import axios from 'axios';
-import * as Speech from 'expo-speech';
 import * as Sharing from 'expo-sharing';
 import * as MediaLibrary from 'expo-media-library';
 import { captureRef } from 'react-native-view-shot';
+import { Audio } from 'expo-av';
+import { AVPlaybackStatus } from 'expo-av';
 
 const { width, height } = Dimensions.get('window');
 
@@ -64,8 +65,14 @@ export default function App() {
   const [supportMessage, setSupportMessage] = useState('');
   const [adWatching, setAdWatching] = useState(false);
   const [adCountdown, setAdCountdown] = useState(5);
-  const [isSpeaking, setIsSpeaking] = useState(false);
   const viewShotRef = React.useRef<View>(null);
+  
+  // Audio player states
+  const [sound, setSound] = useState<Audio.Sound | null>(null);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [isLoadingAudio, setIsLoadingAudio] = useState(false);
+  const [audioPosition, setAudioPosition] = useState(0);
+  const [audioDuration, setAudioDuration] = useState(0);
 
   useEffect(() => {
     checkUser();

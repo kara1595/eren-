@@ -1,5 +1,6 @@
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import Response
 from pydantic import BaseModel
 from motor.motor_asyncio import AsyncIOMotorClient
 from dotenv import load_dotenv
@@ -8,6 +9,7 @@ from datetime import datetime
 from emergentintegrations.llm.chat import LlmChat, UserMessage, ImageContent
 import uuid
 from typing import Optional
+import base64
 
 load_dotenv()
 
@@ -160,6 +162,34 @@ async def send_support_message(support_data: SupportMessage):
         await support_messages_collection.insert_one(message)
         return {"success": True, "message": "Mesajınız alındı! En kısa sürede dönüş yapacağız."}
     except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+@app.post("/api/text-to-speech")
+async def text_to_speech(tts_request: TTSRequest):
+    try:
+        from openai import OpenAI
+        
+        client = OpenAI(api_key=EMERGENT_LLM_KEY)
+        
+        # OpenAI TTS ile kaliteli kadın sesi oluştur
+        response = client.audio.speech.create(
+            model="tts-1-hd",  # HD kalite
+            voice="nova",  # Nova - genç, enerji dolu kadın sesi
+            input=tts_request.text,
+            speed=1.1  # Biraz daha hızlı
+        )
+        
+        # Audio bytes'ı base64'e çevir
+        audio_bytes = response.content
+        audio_base64 = base64.b64encode(audio_bytes).decode('utf-8')
+        
+        return {
+            "success": True,
+            "audio_base64": audio_base64,
+            "format": "mp3"
+        }
+    except Exception as e:
+        print(f"TTS Error: {str(e)}")
         raise HTTPException(status_code=500, detail=str(e))
 
 @app.post("/api/palm-reading")
