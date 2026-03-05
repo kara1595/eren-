@@ -18,6 +18,9 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import axios from 'axios';
 import * as Speech from 'expo-speech';
+import * as Sharing from 'expo-sharing';
+import * as MediaLibrary from 'expo-media-library';
+import { captureRef } from 'react-native-view-shot';
 
 const { width, height } = Dimensions.get('window');
 
@@ -62,6 +65,7 @@ export default function App() {
   const [adWatching, setAdWatching] = useState(false);
   const [adCountdown, setAdCountdown] = useState(5);
   const [isSpeaking, setIsSpeaking] = useState(false);
+  const viewShotRef = React.useRef<View>(null);
 
   useEffect(() => {
     checkUser();
@@ -373,10 +377,12 @@ export default function App() {
       setIsSpeaking(false);
     } else {
       setIsSpeaking(true);
+      // Daha iyi ses kalitesi için ayarlar
       Speech.speak(interpretation, {
         language: 'tr-TR',
-        pitch: 1.0,
-        rate: 0.85,
+        pitch: 1.1, // Biraz daha yüksek ton
+        rate: 0.75, // Daha yavaş, daha net
+        voice: Platform.OS === 'ios' ? 'com.apple.ttsbundle.Yelda-compact' : undefined, // iOS için daha iyi Türkçe ses
         onDone: () => setIsSpeaking(false),
         onStopped: () => setIsSpeaking(false),
         onError: () => {
@@ -384,6 +390,37 @@ export default function App() {
           Alert.alert('Hata', 'Sesli okuma başlatılamadı');
         },
       });
+    }
+  };
+
+  const handleShare = async () => {
+    try {
+      // İzin kontrolü
+      const { status } = await MediaLibrary.requestPermissionsAsync();
+      if (status !== 'granted') {
+        Alert.alert('İzin Gerekli', 'Galeri erişimi için izin vermeniz gerekmektedir.');
+        return;
+      }
+
+      if (!viewShotRef.current) {
+        Alert.alert('Hata', 'Ekran görüntüsü alınamadı');
+        return;
+      }
+
+      // Ekran görüntüsü al
+      const uri = await captureRef(viewShotRef, {
+        format: 'png',
+        quality: 1,
+      });
+
+      // Paylaş
+      await Sharing.shareAsync(uri, {
+        mimeType: 'image/png',
+        dialogTitle: 'Falınızı Paylaşın',
+      });
+    } catch (error) {
+      console.error('Share error:', error);
+      Alert.alert('Hata', 'Paylaşım sırasında bir hata oluştu');
     }
   };
 
@@ -799,40 +836,77 @@ export default function App() {
               <Ionicons name="home" size={28} color="#ffd700" />
             </TouchableOpacity>
             <Text style={styles.headerTitle}>Falınız</Text>
-            <TouchableOpacity onPress={handleSpeak}>
-              <Ionicons 
-                name={isSpeaking ? "stop-circle" : "volume-high"} 
-                size={28} 
-                color="#ffd700" 
-              />
+            <TouchableOpacity onPress={handleShare}>
+              <Ionicons name="share-social" size={28} color="#ffd700" />
             </TouchableOpacity>
           </View>
           
           <View style={styles.goldLine} />
-          
-          {selectedImage && (
-            <View style={styles.resultImageContainer}>
-              <Image
-                source={{ uri: `data:image/jpeg;base64,${selectedImage}` }}
-                style={styles.resultImage}
-              />
-            </View>
-          )}
 
-          <TouchableOpacity
-            style={styles.speakButton}
-            onPress={handleSpeak}
+          {/* Paylaşılabilir içerik - Altın çerçeveli */}
+          <View
+            ref={viewShotRef}
+            collapsable={false}
+            style={styles.shareableContent}
           >
-            <Ionicons 
-              name={isSpeaking ? "stop-circle" : "volume-high"} 
-              size={32} 
-              color="#ffd700" 
-            />
-            <Text style={styles.speakButtonText}>
-              {isSpeaking ? 'Durdur' : 'Sesli Dinle'}
-            </Text>
-          </TouchableOpacity>
-          
+            <LinearGradient
+              colors={['#1a1a2e', '#16213e', '#0f3460']}
+              style={styles.shareableInner}
+            >
+              {/* Altın çerçeve efekti */}
+              <View style={styles.goldenFrame}>
+                {/* Köşe süslemeleri */}
+                <View style={styles.cornerTopLeft} />
+                <View style={styles.cornerTopRight} />
+                <View style={styles.cornerBottomLeft} />
+                <View style={styles.cornerBottomRight} />
+
+                {/* Başlık - Kabartmalı */}
+                <Text style={styles.embossedTitle}>
+                  {readingType === 'palm' ? '🌟 EL FALI 🌟' : '☕ KAHVE FALI ☕'}
+                </Text>
+
+                {selectedImage && (
+                  <View style={styles.resultImageContainer}>
+                    <Image
+                      source={{ uri: `data:image/jpeg;base64,${selectedImage}` }}
+                      style={styles.resultImage}
+                    />
+                  </View>
+                )}
+
+                {/* Yorum metni */}
+                <View style={styles.interpretationCard}>
+                  <Text style={styles.interpretationTextShare}>
+                    {interpretation.substring(0, 300)}...
+                  </Text>
+                </View>
+
+                {/* Alt yazı */}
+                <Text style={styles.watermark}>✨ Fal Dünyası ✨</Text>
+              </View>
+            </LinearGradient>
+          </View>
+
+          <View style={styles.actionButtonsRow}>
+            <TouchableOpacity style={styles.actionButtonFlex} onPress={handleSpeak}>
+              <Ionicons 
+                name={isSpeaking ? "stop-circle" : "volume-high"} 
+                size={24} 
+                color="#ffd700" 
+              />
+              <Text style={styles.actionButtonText}>
+                {isSpeaking ? 'Durdur' : 'Dinle'}
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity style={styles.actionButtonFlex} onPress={handleShare}>
+              <Ionicons name="share-social" size={24} color="#ffd700" />
+              <Text style={styles.actionButtonText}>Paylaş</Text>
+            </TouchableOpacity>
+          </View>
+
+          {/* Tam yorum metni */}
           <View style={styles.interpretationContainer}>
             <Text style={styles.interpretationText}>{interpretation}</Text>
           </View>
@@ -1287,6 +1361,118 @@ const styles = StyleSheet.create({
     borderRadius: 15,
     borderWidth: 2,
     borderColor: '#ffd700',
+  },
+  shareableContent: {
+    width: width - 40,
+    alignSelf: 'center',
+    marginVertical: 20,
+  },
+  shareableInner: {
+    padding: 20,
+    borderRadius: 20,
+  },
+  goldenFrame: {
+    borderWidth: 6,
+    borderColor: '#ffd700',
+    borderRadius: 20,
+    padding: 20,
+    position: 'relative',
+    backgroundColor: 'rgba(26, 26, 46, 0.9)',
+  },
+  cornerTopLeft: {
+    position: 'absolute',
+    top: -3,
+    left: -3,
+    width: 30,
+    height: 30,
+    borderTopWidth: 8,
+    borderLeftWidth: 8,
+    borderColor: '#ffed4e',
+    borderTopLeftRadius: 20,
+  },
+  cornerTopRight: {
+    position: 'absolute',
+    top: -3,
+    right: -3,
+    width: 30,
+    height: 30,
+    borderTopWidth: 8,
+    borderRightWidth: 8,
+    borderColor: '#ffed4e',
+    borderTopRightRadius: 20,
+  },
+  cornerBottomLeft: {
+    position: 'absolute',
+    bottom: -3,
+    left: -3,
+    width: 30,
+    height: 30,
+    borderBottomWidth: 8,
+    borderLeftWidth: 8,
+    borderColor: '#ffed4e',
+    borderBottomLeftRadius: 20,
+  },
+  cornerBottomRight: {
+    position: 'absolute',
+    bottom: -3,
+    right: -3,
+    width: 30,
+    height: 30,
+    borderBottomWidth: 8,
+    borderRightWidth: 8,
+    borderColor: '#ffed4e',
+    borderBottomRightRadius: 20,
+  },
+  embossedTitle: {
+    fontSize: 28,
+    fontWeight: 'bold',
+    color: '#ffd700',
+    textAlign: 'center',
+    marginBottom: 20,
+    textShadowColor: '#000',
+    textShadowOffset: { width: 2, height: 2 },
+    textShadowRadius: 4,
+    letterSpacing: 2,
+  },
+  interpretationCard: {
+    backgroundColor: 'rgba(255, 215, 0, 0.1)',
+    borderWidth: 2,
+    borderColor: '#ffd700',
+    borderRadius: 15,
+    padding: 15,
+    marginTop: 15,
+  },
+  interpretationTextShare: {
+    fontSize: 14,
+    color: '#ffffff',
+    lineHeight: 20,
+    textAlign: 'center',
+  },
+  watermark: {
+    fontSize: 16,
+    fontWeight: 'bold',
+    color: '#ffd700',
+    textAlign: 'center',
+    marginTop: 15,
+    textShadowColor: '#000',
+    textShadowOffset: { width: 1, height: 1 },
+    textShadowRadius: 2,
+  },
+  actionButtonsRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-around',
+    marginVertical: 20,
+  },
+  actionButtonFlex: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(255, 215, 0, 0.2)',
+    borderWidth: 2,
+    borderColor: '#ffd700',
+    borderRadius: 15,
+    padding: 15,
+    width: width * 0.4,
+    justifyContent: 'center',
   },
   speakButton: {
     flexDirection: 'row',

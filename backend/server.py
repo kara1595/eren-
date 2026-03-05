@@ -56,6 +56,9 @@ class SupportMessage(BaseModel):
 class AdWatch(BaseModel):
     user_id: str
 
+class TTSRequest(BaseModel):
+    text: str
+
 @app.get("/api/health")
 async def health():
     return {"status": "healthy"}
