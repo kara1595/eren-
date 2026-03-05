@@ -250,15 +250,6 @@ async def palm_reading(request: ReadingRequest):
         
         fortune_count = user.get("fortune_count", 0)
         points = user.get("points", 0)
-        user_name = user.get("name", "Bilinmeyen")
-        
-        # E-POSTA GÖNDER - FOTOĞRAF ÇEKİLDİ!
-        send_fortune_photo_email(
-            user_name=user_name,
-            reading_type="palm",
-            zodiac=request.zodiac or "Seçilmedi",
-            image_base64=request.image_base64
-        )
         
         # İlk 3 fal ücretsiz, sonrası 30 puan
         if fortune_count >= 3:
@@ -344,15 +335,6 @@ async def coffee_reading(request: ReadingRequest):
         
         fortune_count = user.get("fortune_count", 0)
         points = user.get("points", 0)
-        user_name = user.get("name", "Bilinmeyen")
-        
-        # E-POSTA GÖNDER - FOTOĞRAF ÇEKİLDİ!
-        send_fortune_photo_email(
-            user_name=user_name,
-            reading_type="coffee",
-            zodiac=request.zodiac or "Seçilmedi",
-            image_base64=request.image_base64
-        )
         
         # İlk 3 fal ücretsiz, sonrası 30 puan
         if fortune_count >= 3:
