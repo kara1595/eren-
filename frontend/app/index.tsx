@@ -378,18 +378,20 @@ export default function App() {
     } else {
       setIsSpeaking(true);
       // Daha iyi ses kalitesi için ayarlar
-      Speech.speak(interpretation, {
+      const speechOptions: any = {
         language: 'tr-TR',
-        pitch: 1.1, // Biraz daha yüksek ton
-        rate: 0.75, // Daha yavaş, daha net
-        voice: Platform.OS === 'ios' ? 'com.apple.ttsbundle.Yelda-compact' : undefined, // iOS için daha iyi Türkçe ses
+        pitch: 1.1,
+        rate: 0.75,
         onDone: () => setIsSpeaking(false),
         onStopped: () => setIsSpeaking(false),
-        onError: () => {
+        onError: (error: any) => {
+          console.error('Speech error:', error);
           setIsSpeaking(false);
           Alert.alert('Hata', 'Sesli okuma başlatılamadı');
         },
-      });
+      };
+
+      Speech.speak(interpretation, speechOptions);
     }
   };
 
