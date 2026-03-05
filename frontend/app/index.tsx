@@ -83,19 +83,37 @@ export default function App() {
   const [selectedZodiac, setSelectedZodiac] = useState<Zodiac | null>(null);
 
   const zodiacSigns: Zodiac[] = [
-    { id: 'aries', name: 'Koç', icon: '♈', dates: '21 Mart - 20 Nisan' },
-    { id: 'taurus', name: 'Boğa', icon: '♉', dates: '21 Nisan - 21 Mayıs' },
-    { id: 'gemini', name: 'İkizler', icon: '♊', dates: '22 Mayıs - 21 Haziran' },
-    { id: 'cancer', name: 'Yengeç', icon: '♋', dates: '22 Haziran - 22 Temmuz' },
-    { id: 'leo', name: 'Aslan', icon: '♌', dates: '23 Temmuz - 22 Ağustos' },
-    { id: 'virgo', name: 'Başak', icon: '♍', dates: '23 Ağustos - 22 Eylül' },
-    { id: 'libra', name: 'Terazi', icon: '♎', dates: '23 Eylül - 22 Ekim' },
-    { id: 'scorpio', name: 'Akrep', icon: '♏', dates: '23 Ekim - 22 Kasım' },
-    { id: 'sagittarius', name: 'Yay', icon: '♐', dates: '23 Kasım - 21 Aralık' },
-    { id: 'capricorn', name: 'Oğlak', icon: '♑', dates: '22 Aralık - 20 Ocak' },
-    { id: 'aquarius', name: 'Kova', icon: '♒', dates: '21 Ocak - 19 Şubat' },
-    { id: 'pisces', name: 'Balık', icon: '♓', dates: '20 Şubat - 20 Mart' },
+    { id: 'aries', name: 'Koç ♈', icon: '♈', dates: '21 Mart - 20 Nisan' },
+    { id: 'taurus', name: 'Boğa ♉', icon: '♉', dates: '21 Nisan - 21 Mayıs' },
+    { id: 'gemini', name: 'İkizler ♊', icon: '♊', dates: '22 Mayıs - 21 Haziran' },
+    { id: 'cancer', name: 'Yengeç ♋', icon: '♋', dates: '22 Haziran - 22 Temmuz' },
+    { id: 'leo', name: 'Aslan ♌', icon: '♌', dates: '23 Temmuz - 22 Ağustos' },
+    { id: 'virgo', name: 'Başak ♍', icon: '♍', dates: '23 Ağustos - 22 Eylül' },
+    { id: 'libra', name: 'Terazi ♎', icon: '♎', dates: '23 Eylül - 22 Ekim' },
+    { id: 'scorpio', name: 'Akrep ♏', icon: '♏', dates: '23 Ekim - 22 Kasım' },
+    { id: 'sagittarius', name: 'Yay ♐', icon: '♐', dates: '23 Kasım - 21 Aralık' },
+    { id: 'capricorn', name: 'Oğlak ♑', icon: '♑', dates: '22 Aralık - 20 Ocak' },
+    { id: 'aquarius', name: 'Kova ♒', icon: '♒', dates: '21 Ocak - 19 Şubat' },
+    { id: 'pisces', name: 'Balık ♓', icon: '♓', dates: '20 Şubat - 20 Mart' },
   ];
+
+  const getZodiacColors = (zodiacId: string) => {
+    const colors: { [key: string]: string[] } = {
+      aries: ['#ff4444', '#cc0000'],
+      taurus: ['#8b0000', '#2b0000'],
+      gemini: ['#ffa500', '#ff8c00'],
+      cancer: ['#c0c0c0', '#e8e8e8'],
+      leo: ['#ffd700', '#ffb700'],
+      virgo: ['#556b2f', '#6b4423'],
+      libra: ['#ffb6c1', '#ffc0cb'],
+      scorpio: ['#800020', '#1a0000'],
+      sagittarius: ['#6a0dad', '#4169e1'],
+      capricorn: ['#696969', '#8b7355'],
+      aquarius: ['#00bfff', '#20b2aa'],
+      pisces: ['#5f9ea0', '#3cb371'],
+    };
+    return colors[zodiacId] || ['#4a148c', '#6a1b9a'];
+  };
 
   useEffect(() => {
     checkUser();
