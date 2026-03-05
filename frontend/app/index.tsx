@@ -637,6 +637,53 @@ export default function App() {
             </TouchableOpacity>
           </View>
         </ScrollView>
+
+        {/* Burç Seçim Modal */}
+        <Modal
+          visible={showZodiacModal}
+          transparent
+          animationType="slide"
+          onRequestClose={() => setShowZodiacModal(false)}
+        >
+          <View style={styles.modalOverlay}>
+            <View style={styles.modalContent}>
+              <View style={styles.modalHeader}>
+                <Text style={styles.modalTitle}>Burcunuzu Seçin ✨</Text>
+                <TouchableOpacity onPress={() => setShowZodiacModal(false)}>
+                  <Ionicons name="close-circle" size={32} color="#ffd700" />
+                </TouchableOpacity>
+              </View>
+              <ScrollView style={styles.zodiacList}>
+                {zodiacSigns.map((zodiac) => {
+                  const colors = getZodiacColors(zodiac.id);
+                  return (
+                    <TouchableOpacity
+                      key={zodiac.id}
+                      onPress={() => {
+                        setSelectedZodiac(zodiac);
+                        setShowZodiacModal(false);
+                      }}
+                    >
+                      <LinearGradient
+                        colors={selectedZodiac?.id === zodiac.id ? colors : ['rgba(255,215,0,0.1)', 'rgba(255,215,0,0.05)']}
+                        style={styles.zodiacItem}
+                      >
+                        <Text style={styles.zodiacItemIcon}>{zodiac.icon}</Text>
+                        <View style={styles.zodiacItemInfo}>
+                          <Text style={styles.zodiacItemName}>{zodiac.name}</Text>
+                          <Text style={styles.zodiacItemDates}>{zodiac.dates}</Text>
+                        </View>
+                        {selectedZodiac?.id === zodiac.id && (
+                          <Ionicons name="checkmark-circle" size={24} color="#ffd700" />
+                        )}
+                      </LinearGradient>
+                    </TouchableOpacity>
+                  );
+                })}
+              </ScrollView>
+            </View>
+          </View>
+        </Modal>
       </LinearGradient>
     );
   }
@@ -1576,5 +1623,79 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: '#ffffff',
     lineHeight: 20,
+  },
+  zodiacSelector: {
+    backgroundColor: 'rgba(255, 215, 0, 0.2)',
+    borderWidth: 2,
+    borderColor: '#ffd700',
+    borderRadius: 15,
+    padding: 15,
+    marginBottom: 20,
+  },
+  zodiacSelectorInner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  zodiacSelectorText: {
+    flex: 1,
+    marginLeft: 10,
+    fontSize: 18,
+    fontWeight: '600',
+    color: '#ffd700',
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.85)',
+    justifyContent: 'flex-end',
+  },
+  modalContent: {
+    backgroundColor: '#1a1a2e',
+    borderTopLeftRadius: 30,
+    borderTopRightRadius: 30,
+    padding: 20,
+    maxHeight: '75%',
+    borderTopWidth: 3,
+    borderColor: '#ffd700',
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 20,
+  },
+  modalTitle: {
+    fontSize: 24,
+    fontWeight: 'bold',
+    color: '#ffd700',
+  },
+  zodiacList: {
+    maxHeight: 500,
+  },
+  zodiacItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 15,
+    borderRadius: 15,
+    marginBottom: 10,
+    borderWidth: 2,
+    borderColor: '#ffd700',
+  },
+  zodiacItemIcon: {
+    fontSize: 36,
+    marginRight: 15,
+  },
+  zodiacItemInfo: {
+    flex: 1,
+  },
+  zodiacItemName: {
+    fontSize: 18,
+    fontWeight: '600',
+    color: '#ffffff',
+  },
+  zodiacItemDates: {
+    fontSize: 13,
+    color: '#b8b8d1',
+    marginTop: 2,
   },
 });
