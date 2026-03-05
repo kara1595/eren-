@@ -81,6 +81,7 @@ export default function App() {
   const [audioPosition, setAudioPosition] = useState(0);
   const [audioDuration, setAudioDuration] = useState(0);
   const [selectedZodiac, setSelectedZodiac] = useState<Zodiac | null>(null);
+  const [isSpeaking, setIsSpeaking] = useState(false);
 
   const zodiacSigns: Zodiac[] = [
     { id: 'aries', name: 'Koç ♈', icon: '♈', dates: '21 Mart - 20 Nisan' },
