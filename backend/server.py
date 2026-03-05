@@ -43,6 +43,7 @@ class ReadingRequest(BaseModel):
     user_id: str
     image_base64: str
     reading_type: str
+    zodiac: Optional[str] = None
 
 class ProfileUpdate(BaseModel):
     user_id: str

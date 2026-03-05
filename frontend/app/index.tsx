@@ -291,6 +291,11 @@ export default function App() {
       return;
     }
 
+    if (!selectedZodiac) {
+      Alert.alert('Burç Seçimi Gerekli', 'Lütfen burcunuzu seçin');
+      return;
+    }
+
     setIsLoading(true);
     try {
       const endpoint = readingType === 'palm' ? '/api/palm-reading' : '/api/coffee-reading';
@@ -298,6 +303,7 @@ export default function App() {
         user_id: userId,
         image_base64: selectedImage,
         reading_type: readingType,
+        zodiac: selectedZodiac.name,
       });
 
       if (response.data.success === false && response.data.error === 'insufficient_points') {
