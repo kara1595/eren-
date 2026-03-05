@@ -22,6 +22,7 @@ import * as MediaLibrary from 'expo-media-library';
 import { captureRef } from 'react-native-view-shot';
 import { Audio } from 'expo-av';
 import { AVPlaybackStatus } from 'expo-av';
+import * as Speech from 'expo-speech';
 
 const { width, height } = Dimensions.get('window');
 
@@ -894,50 +895,14 @@ export default function App() {
           
           <View style={styles.goldLine} />
 
-          {/* Paylaşılabilir içerik - Altın çerçeveli */}
-          <View
-            ref={viewShotRef}
-            collapsable={false}
-            style={styles.shareableContent}
-          >
-            <LinearGradient
-              colors={['#1a1a2e', '#16213e', '#0f3460']}
-              style={styles.shareableInner}
-            >
-              {/* Altın çerçeve efekti */}
-              <View style={styles.goldenFrame}>
-                {/* Köşe süslemeleri */}
-                <View style={styles.cornerTopLeft} />
-                <View style={styles.cornerTopRight} />
-                <View style={styles.cornerBottomLeft} />
-                <View style={styles.cornerBottomRight} />
-
-                {/* Başlık - Kabartmalı */}
-                <Text style={styles.embossedTitle}>
-                  {readingType === 'palm' ? '🌟 EL FALI 🌟' : '☕ KAHVE FALI ☕'}
-                </Text>
-
-                {selectedImage && (
-                  <View style={styles.resultImageContainer}>
-                    <Image
-                      source={{ uri: `data:image/jpeg;base64,${selectedImage}` }}
-                      style={styles.resultImage}
-                    />
-                  </View>
-                )}
-
-                {/* Yorum metni */}
-                <View style={styles.interpretationCard}>
-                  <Text style={styles.interpretationTextShare}>
-                    {interpretation.substring(0, 300)}...
-                  </Text>
-                </View>
-
-                {/* Alt yazı */}
-                <Text style={styles.watermark}>✨ Fal Dünyası ✨</Text>
-              </View>
-            </LinearGradient>
-          </View>
+          {selectedImage && (
+            <View style={styles.resultImageContainer}>
+              <Image
+                source={{ uri: `data:image/jpeg;base64,${selectedImage}` }}
+                style={styles.resultImage}
+              />
+            </View>
+          )}
 
           <View style={styles.actionButtonsRow}>
             <TouchableOpacity style={styles.actionButtonFlex} onPress={handleSpeak}>
