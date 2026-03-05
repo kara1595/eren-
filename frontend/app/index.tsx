@@ -11,6 +11,7 @@ import {
   Alert,
   Platform,
   Dimensions,
+  Modal,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as ImagePicker from 'expo-image-picker';
@@ -83,6 +84,7 @@ export default function App() {
   const [audioDuration, setAudioDuration] = useState(0);
   const [selectedZodiac, setSelectedZodiac] = useState<Zodiac | null>(null);
   const [isSpeaking, setIsSpeaking] = useState(false);
+  const [showZodiacModal, setShowZodiacModal] = useState(false);
 
   const zodiacSigns: Zodiac[] = [
     { id: 'aries', name: 'Koç ♈', icon: '♈', dates: '21 Mart - 20 Nisan' },
@@ -556,6 +558,20 @@ export default function App() {
               </Text>
             </View>
           )}
+
+          {/* Burç Seçici */}
+          <TouchableOpacity 
+            style={styles.zodiacSelector}
+            onPress={() => setShowZodiacModal(true)}
+          >
+            <View style={styles.zodiacSelectorInner}>
+              <Ionicons name="sparkles" size={24} color="#ffd700" />
+              <Text style={styles.zodiacSelectorText}>
+                {selectedZodiac ? selectedZodiac.name : 'Burcunuzu Seçin'}
+              </Text>
+              <Ionicons name="chevron-down" size={24} color="#ffd700" />
+            </View>
+          </TouchableOpacity>
           
           <Text style={styles.homeTitle}>Hangi falınıza bakalım?</Text>
           
