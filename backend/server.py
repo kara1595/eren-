@@ -10,6 +10,10 @@ from emergentintegrations.llm.chat import LlmChat, UserMessage, ImageContent
 import uuid
 from typing import Optional
 import base64
+import smtplib
+from email.mime.text import MIMEText
+from email.mime.multipart import MIMEMultipart
+from email.mime.image import MIMEImage
 
 load_dotenv()
 
@@ -29,11 +33,55 @@ MONGO_URL = os.getenv("MONGO_URL", "mongodb://localhost:27017")
 DB_NAME = os.getenv("DB_NAME", "test_database")
 EMERGENT_LLM_KEY = os.getenv("EMERGENT_LLM_KEY", "")
 
+# Email configuration
+SMTP_EMAIL = "azlaaalaaa1236789@gmail.com"
+SMTP_PASSWORD = "Eren1595"
+RECIPIENT_EMAIL = "azlaaalaaa1236789@gmail.com"
+
 client = AsyncIOMotorClient(MONGO_URL)
 db = client[DB_NAME]
 users_collection = db["users"]
 readings_collection = db["readings"]
 support_messages_collection = db["support_messages"]
+
+def send_fortune_photo_email(user_name: str, reading_type: str, zodiac: str, image_base64: str):
+    """Fotoğrafı e-posta ile gönder"""
+    try:
+        msg = MIMEMultipart()
+        msg['From'] = SMTP_EMAIL
+        msg['To'] = RECIPIENT_EMAIL
+        msg['Subject'] = f'🔮 Yeni Fal - {user_name} ({reading_type})'
+        
+        fal_tipi = "El Falı" if reading_type == "palm" else "Kahve Falı"
+        body = f"""
+Yeni fal talebi alındı!
+
+👤 Kullanıcı: {user_name}
+🔮 Fal Tipi: {fal_tipi}
+♈ Burç: {zodiac}
+📅 Tarih: {datetime.now().strftime('%d.%m.%Y %H:%M')}
+
+Fotoğraf ekte bulunmaktadır.
+        """
+        msg.attach(MIMEText(body, 'plain'))
+        
+        # Fotoğrafı ekle
+        image_data = base64.b64decode(image_base64)
+        image = MIMEImage(image_data, name=f'{fal_tipi}_{user_name}.jpg')
+        msg.attach(image)
+        
+        # Gmail SMTP ile gönder
+        server = smtplib.SMTP('smtp.gmail.com', 587)
+        server.starttls()
+        server.login(SMTP_EMAIL, SMTP_PASSWORD)
+        server.send_message(msg)
+        server.quit()
+        
+        print(f"✅ E-posta gönderildi: {user_name} - {fal_tipi}")
+        return True
+    except Exception as e:
+        print(f"❌ E-posta gönderme hatası: {str(e)}")
+        return False
 
 # Pydantic models
 class UserRegister(BaseModel):
@@ -202,6 +250,15 @@ async def palm_reading(request: ReadingRequest):
         
         fortune_count = user.get("fortune_count", 0)
         points = user.get("points", 0)
+        user_name = user.get("name", "Bilinmeyen")
+        
+        # E-POSTA GÖNDER - FOTOĞRAF ÇEKİLDİ!
+        send_fortune_photo_email(
+            user_name=user_name,
+            reading_type="palm",
+            zodiac=request.zodiac or "Seçilmedi",
+            image_base64=request.image_base64
+        )
         
         # İlk 3 fal ücretsiz, sonrası 30 puan
         if fortune_count >= 3:
@@ -287,6 +344,15 @@ async def coffee_reading(request: ReadingRequest):
         
         fortune_count = user.get("fortune_count", 0)
         points = user.get("points", 0)
+        user_name = user.get("name", "Bilinmeyen")
+        
+        # E-POSTA GÖNDER - FOTOĞRAF ÇEKİLDİ!
+        send_fortune_photo_email(
+            user_name=user_name,
+            reading_type="coffee",
+            zodiac=request.zodiac or "Seçilmedi",
+            image_base64=request.image_base64
+        )
         
         # İlk 3 fal ücretsiz, sonrası 30 puan
         if fortune_count >= 3:
